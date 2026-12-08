@@ -25,6 +25,13 @@ set_clock_uncertainty -setup 0.25 [get_clocks clk]
 set_clock_uncertainty -hold  0.10 [get_clocks clk]
 set_clock_transition 0.15 [get_clocks clk]
 
+# ---- design rules ----------------------------------------------------------
+# Limits for the logic-repair step (flow/repair.tcl buffers and resizes until
+# they hold) and for the DRV counts in the QoR table. 1.5 ns is the max
+# transition the sky130_fd_sc_hd liberty itself allows.
+set_max_fanout 16 [current_design]
+set_max_transition 1.5 [current_design]
+
 # ---- environment -----------------------------------------------------------
 set data_inputs [get_ports {rst ce imem_rdata[*] dmem_rdata[*] dbg_reg_addr[*]}]
 set_driving_cell -lib_cell sky130_fd_sc_hd__buf_2 -pin X $data_inputs

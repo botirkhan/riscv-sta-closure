@@ -1,0 +1,8 @@
+strash
+dch
+map -B 0.9 {D}
+topo
+buffer -p -N 12
+upsize {D}
+dnsize {D}
+stime -p

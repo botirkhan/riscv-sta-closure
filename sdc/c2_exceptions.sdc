@@ -18,11 +18,15 @@
 set_false_path -from [get_ports {dbg_reg_addr[*]}]
 set_false_path -to   [get_ports {dbg_reg_data[*] dbg_pc[*] dbg_state[*] halted cnt_*}]
 
+# Synthesis renames the flop instances, but the nets driven by their Q pins
+# keep the RTL name (u_clint.mtime[n]), so find the flops through those nets.
 set ::mtime_ffs {}
-foreach c [all_registers -cells] {
-    set n [get_full_name $c]
-    if {[string match {*mtime*} $n] && ![string match {*mtimecmp*} $n]} {
-        lappend ::mtime_ffs $c
+foreach net [get_nets -hierarchical *mtime*] {
+    if {[string match {*mtimecmp*} [get_full_name $net]]} { continue }
+    foreach pin [get_pins -of_objects $net] {
+        if {[string match {*/Q} [get_full_name $pin]]} {
+            lappend ::mtime_ffs [get_cells -of_objects $pin]
+        }
     }
 }
 puts "c2_exceptions.sdc: [llength $::mtime_ffs] mtime registers get the 4-cycle multicycle path"

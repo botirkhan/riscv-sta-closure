@@ -2,14 +2,17 @@
 """qor_flow.py - synthesis + multi-corner STA matrix, parsed into QoR records.
 
 For every RTL variant: Yosys (slang frontend) maps sta_top onto the SKY130
-sky130_fd_sc_hd library (tt corner). Then OpenSTA times that netlist at the
+sky130_fd_sc_hd library (tt corner, ABC script flow/abc_delay.script: map,
+buffer, up/down-size against the clock target), then OpenROAD repair_design
+(flow/repair.tcl) fixes max fanout / transition / capacitance on the nets ABC
+cannot see (port or flop straight to many flop pins). OpenSTA times that netlist at the
 tt / ss / ff corners under each constraint set (C0, C1, C2). Every run is
 parsed into one record: setup WNS/TNS and violating endpoints, hold WNS/TNS,
 unconstrained endpoints, critical-path start/end, clock skew, power, plus the
 synthesis area and cell counts.
 
 Runs where Yosys and OpenSTA live (the LibreLane container in CI):
-  python3 scripts/qor_flow.py --pdk-root ~/.ciel --period 12
+  python3 scripts/qor_flow.py --pdk-root ~/.ciel --period 20 [25 ...]
 Output: build/qor/results.json, build/qor/<run>/*.rpt, netlists
 Standard library only (the container has no pandas).
 """
@@ -71,18 +74,18 @@ synth -flatten -top {TOP}
 opt_clean -purge
 dfflibmap -liberty {lib} {dont}
 opt
-abc -liberty {lib} -D {int(period * 1000)} {dont}
+abc -liberty {lib} -D {int(period * 1000)} -script flow/abc_delay.script -constr {out}/abc.constr {dont}
 opt_clean -purge
 hilomap -singleton -hicell sky130_fd_sc_hd__conb_1 HI -locell sky130_fd_sc_hd__conb_1 LO
 setundef -zero
 insbuf -buf sky130_fd_sc_hd__buf_2 A X
-autoname
 opt_clean -purge
 check
 tee -o {out}/area.rpt stat -liberty {lib}
 write_verilog -noattr -noexpr -nohex -nodec {net}
 """
     (out / "synth.ys").write_text(ys)
+    (out / "abc.constr").write_text("set_driving_cell sky130_fd_sc_hd__buf_2\nset_load 0.017\n")
     t0 = time.time()
     rc, log = run([tool("yosys"), "-m", "slang", "-s", str(out / "synth.ys")])
     (out / "synth.log").write_text(log)
@@ -97,16 +100,45 @@ def parse_area(txt):
     a = {}
     m = re.search(r"Chip area for (?:top )?module '\\?\S+':\s*([\d.]+)", txt)
     a["area_um2"] = float(m.group(1)) if m else None
-    m = re.search(r"Number of cells:?\s+(\d+)", txt) or re.search(r"^\s*(\d+)\s+[\d.]+\s+cells\s*$", txt, re.M)
+    m = re.search(r"Number of cells:?\s+(\d+)", txt) or re.search(r"^\s*(\d+)\s+\S+\s+cells\s*$", txt, re.M)
     a["cells"] = int(m.group(1)) if m else None
     seq = 0
     for ln in txt.splitlines():
-        mm = re.search(r"(sky130_fd_sc_hd__\w+)", ln)
-        nums = re.findall(r"(?<![\w.])(\d+)(?![\w.])", ln)
-        if mm and nums and re.search(r"__(df|edf|sdf|dl)", mm.group(1)):
-            seq += int(nums[0] if ln.strip().startswith("sky130") else nums[0])
+        mm = re.match(r"\s*(\d+)\s+\S+\s+sky130_fd_sc_hd__(\w+)", ln)
+        if mm and re.match(r"(df|edf|sdf|dl)", mm.group(2)):
+            seq += int(mm.group(1))
     a["flops"] = seq
     return a
+
+
+# ----------------------------------------------------------------- repair
+def repair(net, lib, pdk, period, out):
+    ref = Path(pdk) / "sky130A/libs.ref/sky130_fd_sc_hd"
+    rep = out / "netlist_repaired.v"
+    env = dict(os.environ, RP_TLEF=str(ref / "techlef/sky130_fd_sc_hd__nom.tlef"),
+               RP_LEF=str(ref / "lef/sky130_fd_sc_hd.lef"), RP_LIB=str(lib), RP_NETLIST=str(net),
+               RP_OUT=str(rep), RP_SDC=" ".join(SETS["c1"]), RP_PERIOD=str(period),
+               RP_DONT_USE=" ".join(DONT_USE))
+    rc, log = run([tool("openroad"), "-no_init", "-exit", "flow/repair.tcl"], env=env)
+    (out / "repair.log").write_text(log)
+    if rc or "### done" not in log:
+        sys.exit(f"repair failed:\n{log[-4000:]}")
+    info = {}
+    secs = split_sections(log)
+    for k in ("before", "after"):
+        t = secs.get(k, "")
+        m = re.search(r"worst slack max\s+" + NUM, t)
+        info[f"repair_{k}_wns_tt"] = float(m.group(1)) if m else None
+        for drv in ("slew", "capacitance", "fanout"):
+            m = re.search(rf"max {drv} violation count\s+(\d+)", t, re.I)
+            info[f"repair_{k}_{drv}_viol"] = int(m.group(1)) if m else None
+    m = re.search(r"Design area\s+([\d.]+)\s*u\^2\s+([\d.]+)%", log)
+    info["area_repaired_um2"] = float(m.group(1)) if m else None
+    m = re.findall(r"Inserted (\d+) (?:input |output )?buffers", log)
+    info["repair_buffers"] = sum(int(x) for x in m) if m else None
+    m = re.search(r"Resized (\d+) instances", log)
+    info["repair_resized"] = int(m.group(1)) if m else None
+    return rep, info
 
 
 # ----------------------------------------------------------------- STA
@@ -114,10 +146,7 @@ def sta(net, lib, sdcs, period, out):
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, STA_LIB=str(lib), STA_NETLIST=str(net), STA_TOP=TOP,
                STA_SDC=" ".join(sdcs), STA_PERIOD=str(period))
-    exe = tool("sta", "openroad")
-    cmd = [exe, "-no_init", "-exit", "flow/sta.tcl"] if exe == "sta" else \
-          [exe, "-no_init", "-exit", "flow/sta.tcl"]
-    rc, log = run(cmd, env=env)
+    rc, log = run([tool("sta", "openroad"), "-no_init", "-exit", "flow/sta.tcl"], env=env)
     (out / "sta.log").write_text(log)
     secs = split_sections(log)
     for k, v in secs.items():
@@ -164,10 +193,13 @@ def parse_sta(secs):
     s = secs.get("summary", "")
     m = re.search(r"^tns\b.*?" + NUM + r"\s*$", s, re.M)
     r["setup_tns"] = float(m.group(1)) if m else None
-    m = re.search(r"^setup .*?" + NUM + r"\s*$", s, re.M)
+    m = re.search(r"worst slack max\s+" + NUM, s)
     r["setup_wns"] = float(m.group(1)) if m else None
-    m = re.search(r"^hold .*?" + NUM + r"\s*$", s, re.M)
+    m = re.search(r"worst slack min\s+" + NUM, s)
     r["hold_wns"] = float(m.group(1)) if m else None
+    for k in ("max_slew", "max_capacitance", "max_fanout"):
+        m = re.search(rf"drv {k} (\d+)", s)
+        r[f"drv_{k}"] = int(m.group(1)) if m else None
     r["setup_viol_endpoints"], tns = parse_ends(secs.get("setup_ends", ""))
     if r["setup_tns"] is None:
         r["setup_tns"] = tns
@@ -196,7 +228,7 @@ def parse_sta(secs):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pdk-root", default=os.environ.get("PDK_ROOT", str(Path.home() / ".ciel")))
-    ap.add_argument("--period", type=float, required=True, help="core clock target, ns")
+    ap.add_argument("--period", type=float, nargs="+", required=True, help="core clock target(s), ns")
     ap.add_argument("--variants", default=",".join(VARIANTS))
     ap.add_argument("--sets", default=",".join(SETS))
     ap.add_argument("--corners", default=",".join(CORNERS))
@@ -212,26 +244,30 @@ def main():
     tools["sta"] = ver.strip().splitlines()[-1] if ver.strip() else "?"
     print(f"tools: {tools}")
 
-    records = []
-    for v in a.variants.split(","):
-        sd = out / f"{v}_p{a.period:g}"
-        net, area = synth(v, a.period, libdir / CORNERS["tt"], sd)
-        print(f"synth {v}: {area}")
-        for s in a.sets.split(","):
-            for c in a.corners.split(","):
-                rd = sd / f"{s}_{c}"
-                r = sta(net, libdir / CORNERS[c], SETS[s], a.period, rd)
-                rec = {"variant": v, "defines": VARIANTS[v], "set": s, "corner": c,
-                       "lib": CORNERS[c], "period_ns": a.period, **area, **r,
-                       "rpt_dir": str(rd.relative_to(ROOT)).replace("\\", "/")}
-                records.append(rec)
-                print(f"  {v:6s} {s} {c}: setup WNS {r['setup_wns']} TNS {r['setup_tns']} "
-                      f"viol {r['setup_viol_endpoints']} | hold WNS {r['hold_wns']} "
-                      f"viol {r['hold_viol_endpoints']} | unconstrained {r['unconstrained_endpoints']} "
-                      f"| {r['crit_start']} -> {r['crit_end']}")
-    res = out / f"results_p{a.period:g}.json"
-    json.dump({"tools": tools, "records": records}, open(res, "w"), indent=2)
-    print(f"wrote {res.relative_to(ROOT)}")
+    for period in a.period:
+        records = []
+        for v in a.variants.split(","):
+            sd = out / f"{v}_p{period:g}"
+            net, area = synth(v, period, libdir / CORNERS["tt"], sd)
+            net, rep = repair(net, libdir / CORNERS["tt"], a.pdk_root, period, sd)
+            area.update(rep)
+            print(f"synth+repair {v} @ {period:g} ns: {area}")
+            for s in a.sets.split(","):
+                for c in a.corners.split(","):
+                    rd = sd / f"{s}_{c}"
+                    r = sta(net, libdir / CORNERS[c], SETS[s], period, rd)
+                    rec = {"variant": v, "defines": VARIANTS[v], "set": s, "corner": c,
+                           "lib": CORNERS[c], "period_ns": period, **area, **r,
+                           "rpt_dir": str(rd.relative_to(ROOT)).replace("\\", "/")}
+                    records.append(rec)
+                    print(f"  {v:6s} {s} {c}: setup WNS {r['setup_wns']} TNS {r['setup_tns']} "
+                          f"viol {r['setup_viol_endpoints']} | hold WNS {r['hold_wns']} "
+                          f"viol {r['hold_viol_endpoints']} | unconstr {r['unconstrained_endpoints']} "
+                          f"| drv {r['drv_max_slew']}/{r['drv_max_capacitance']}/{r['drv_max_fanout']} "
+                          f"| {r['crit_start']} -> {r['crit_end']}")
+        res = out / f"results_p{period:g}.json"
+        json.dump({"tools": tools, "records": records}, open(res, "w"), indent=2)
+        print(f"wrote {res.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

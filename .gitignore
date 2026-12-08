@@ -3,7 +3,6 @@ run_logs/
 tmp_y/
 push.bat
 find_vivado.ps1
-quick_sim.bat
 ci_log.bat
 commit_msg.txt
 xsim.dir/

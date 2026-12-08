@@ -16,6 +16,11 @@
 //     splits that cycle into a budget (see sdc/c1_io.sdc).
 //   * UART and the test finisher (they sit behind dmem_* in soc_top).
 //
+// rst and ce enter through one input flop each: both fan out to ~2,000
+// flops, so the external input delay should not have to share a cycle with
+// that buffer tree. (soc_top ties ce high; the FPGA board debounces and
+// synchronizes its single-step button before it reaches ce.)
+//
 // Debug / status ports are static observation ports for the FPGA board and
 // the testbench, and are declared false paths in sdc/c2_exceptions.sdc.
 // -----------------------------------------------------------------------------
@@ -53,6 +58,13 @@ module sta_top #(
   // ------------------------------------------------------- forwarded clock
   assign mem_clk = clk;
 
+  // ------------------------------------------------------- input registers
+  logic rst_q, ce_q;
+  always_ff @(posedge clk) begin
+    rst_q <= rst;
+    ce_q  <= ce;
+  end
+
   // ------------------------------------------------------- core
   logic [31:0] core_rdata, clint_rdata;
   logic        irq_timer, sel_clint;
@@ -60,7 +72,8 @@ module sta_top #(
 
   riscv_core #(.RESET_PC(32'h8000_0000)) u_core (
     .clk,
-    .rst, .ce,
+    .rst          (rst_q),
+    .ce           (ce_q),
     .imem_addr, .imem_rdata,
     .dmem_addr, .dmem_we, .dmem_be, .dmem_wdata,
     .dmem_rdata   (core_rdata),
@@ -79,7 +92,7 @@ module sta_top #(
 
   clint #(.PRESCALE_T(PRESCALE_T)) u_clint (
     .clk,
-    .rst,
+    .rst   (rst_q),
     .sel   (sel_clint),
     .we    (dmem_we),
     .be    (dmem_be),

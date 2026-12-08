@@ -46,11 +46,14 @@ report_clock_properties
 puts "### summary"
 report_wns
 report_tns
-puts -nonewline "setup "; report_worst_slack -max -digits 3
-puts -nonewline "hold ";  report_worst_slack -min -digits 3
+report_worst_slack -max -digits 3
+report_worst_slack -min -digits 3
+foreach k {max_slew max_capacitance max_fanout} {
+    if {[catch {puts "drv $k [sta::${k}_violation_count]"}]} { puts "drv $k n/a" }
+}
 
 puts "### setup_paths"
-rc -path_delay max -group_path_count 3 -fields {slew cap fanout} -digits 3
+rc -path_delay max -group_path_count 3 -fields {slew cap fanout net} -digits 3
 
 puts "### hold_paths"
 rc -path_delay min -group_path_count 2 -digits 3
