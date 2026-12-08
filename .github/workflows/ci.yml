@@ -1,0 +1,79 @@
+name: sta-closure
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  LIBRELANE_IMAGE: ghcr.io/librelane/librelane:3.0.17
+  SKY130_VERSION: 8afc8346a57fe1ab7934ba5a6056ea8b43078e71
+  TARGET_PERIOD: "10"
+
+jobs:
+  func:
+    name: Functional sign-off (Verilator, 3 RTL variants x 8 seeds + mutants)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install RISC-V GCC + Verilator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf verilator
+          verilator --version
+      - name: Boot regression on every variant, cycle-exact check, mutants
+        run: python3 scripts/run_func_regression.py --sim verilator --cc gcc --seeds 8 --mutant-seeds 2
+      - name: Job summary
+        if: always()
+        run: |
+          cat docs/test_results.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat docs/mutation_results.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: func-results
+          path: |
+            docs/test_results.md
+            docs/mutation_results.md
+            reports/
+
+  qor:
+    name: Yosys + OpenSTA QoR matrix (3 variants x 3 SDC sets x 3 corners)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch SKY130 (sky130_fd_sc_hd) with ciel
+        run: |
+          pip install "ciel>=2.6,<3"
+          ciel enable --pdk-family sky130 "$SKY130_VERSION"
+          ls ~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/ | head -30
+      - name: Pull LibreLane image and show tool versions
+        run: |
+          docker pull -q "$LIBRELANE_IMAGE"
+          docker run --rm "$LIBRELANE_IMAGE" bash -c 'which python3 yosys sta openroad; yosys -V; sta -version || true; yosys -m slang -p "help read_slang" | head -5'
+      - name: Synthesis + STA matrix
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" \
+            -v "$HOME/.ciel:$HOME/.ciel" -e PDK_ROOT="$HOME/.ciel" -e HOME=/tmp \
+            "$LIBRELANE_IMAGE" python3 scripts/qor_flow.py --period "$TARGET_PERIOD"
+      - name: QoR report and timing gate
+        run: |
+          pip install matplotlib
+          if [ -f scripts/qor_report.py ]; then python scripts/qor_report.py; fi
+          if [ -f scripts/check_qor.py ]; then python scripts/check_qor.py; fi
+      - name: Job summary
+        if: always()
+        run: cat docs/qor.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qor-results
+          path: |
+            build/qor/
+            docs/
+            qor/

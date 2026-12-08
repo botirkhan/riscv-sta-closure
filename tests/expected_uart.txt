@@ -1,0 +1,15 @@
+boot: rv32i bare-metal firmware
+[PASS] 01 bss_zero_data_init
+[PASS] 02 stack_aligned_recursion
+[PASS] 03 csr_rw_rs_rc_imm
+[PASS] 04 mcycle_minstret_mtime
+[PASS] 05 ecall_trap
+[PASS] 06 ebreak_trap
+[PASS] 07 illegal_insn_and_csr
+[PASS] 08 mret_restores_mie
+[PASS] 09 timer_irq_5_ticks
+[PASS] 10 irq_during_reg_stress
+[PASS] 11 byte_half_load_store
+[PASS] 12 ram_march_512b
+[PASS] 13 rv32i_soft_mul_div
+RESULT: 13/13 tests passed

@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<testsuite name="riscv-sta-closure-func" tests="5" failures="0">
+  <testcase classname="boot.base" name="seed0"></testcase>
+  <testcase classname="boot.r1" name="seed0"></testcase>
+  <testcase classname="boot.r1_r2" name="seed0"></testcase>
+  <testcase classname="equivalence" name="r1"></testcase>
+  <testcase classname="equivalence" name="r1_r2"></testcase>
+</testsuite>
