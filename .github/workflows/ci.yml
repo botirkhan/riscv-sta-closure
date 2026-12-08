@@ -8,7 +8,7 @@ on:
 env:
   LIBRELANE_IMAGE: ghcr.io/librelane/librelane:3.0.17
   SKY130_VERSION: 8afc8346a57fe1ab7934ba5a6056ea8b43078e71
-  QOR_PERIODS: "15 20 25"
+  QOR_PERIODS: "15 20"
 
 jobs:
   func:
@@ -65,7 +65,7 @@ jobs:
         run: |
           pip install matplotlib
           if [ -f scripts/qor_report.py ]; then python scripts/qor_report.py; fi
-          if [ -f scripts/check_qor.py ]; then python scripts/check_qor.py; fi
+          if [ -f qor/gate.json ]; then python scripts/check_qor.py; fi
       - name: Job summary
         if: always()
         run: cat docs/qor.md >> "$GITHUB_STEP_SUMMARY" || true

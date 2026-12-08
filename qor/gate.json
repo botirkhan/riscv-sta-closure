@@ -1,0 +1,10 @@
+{
+  "variant": "r1_r2",
+  "set": "c2",
+  "period_ns": 15,
+  "corners": ["ss", "tt", "ff"],
+  "min_setup_wns": 0.0,
+  "min_hold_wns": 0.0,
+  "max_unconstrained": 1,
+  "no_new_violations": true
+}
