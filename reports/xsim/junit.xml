@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<testsuite name="riscv-sta-closure-func" tests="34" failures="0">
+<testsuite name="riscv-sta-closure-func" tests="44" failures="0">
   <testcase classname="boot.base" name="seed0"></testcase>
   <testcase classname="boot.base" name="seed1"></testcase>
   <testcase classname="boot.base" name="seed2"></testcase>
@@ -24,10 +24,20 @@
   <testcase classname="boot.r1_r2" name="seed5"></testcase>
   <testcase classname="boot.r1_r2" name="seed6"></testcase>
   <testcase classname="boot.r1_r2" name="seed7"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed0"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed1"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed2"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed3"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed4"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed5"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed6"></testcase>
+  <testcase classname="boot.r1_r2_r3" name="seed7"></testcase>
   <testcase classname="equivalence" name="r1"></testcase>
   <testcase classname="equivalence" name="r1_r2"></testcase>
+  <testcase classname="equivalence" name="r1_r2_r3"></testcase>
   <testcase classname="mutation" name="BUG_FWDID_OLD_STAGE"></testcase>
   <testcase classname="mutation" name="BUG_FLUSH_VALID_ONLY"></testcase>
+  <testcase classname="mutation" name="BUG_FASTLOAD_LANE"></testcase>
   <testcase classname="mutation" name="BUG_MEPC_NEXT"></testcase>
   <testcase classname="mutation" name="BUG_MRET_NO_MIE"></testcase>
   <testcase classname="mutation" name="BUG_CSRRC_SET"></testcase>
