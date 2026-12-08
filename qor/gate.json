@@ -1,7 +1,7 @@
 {
   "variant": "r1_r2_r3",
   "set": "c2",
-  "period_ns": 7,
+  "period_ns": 10.5,
   "corners": ["ss", "tt", "ff"],
   "min_setup_wns": 0.0,
   "min_hold_wns": 0.0,
