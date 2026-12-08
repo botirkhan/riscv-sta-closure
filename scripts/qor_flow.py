@@ -36,7 +36,8 @@ RTL = ["rtl/core/riscv_pkg.sv", "rtl/core/alu.sv", "rtl/core/branch_unit.sv",
        "rtl/core/hazard_unit.sv", "rtl/core/imm_gen.sv", "rtl/core/pipe_reg.sv",
        "rtl/core/regfile.sv", "rtl/core/csr_unit.sv", "rtl/core/riscv_core.sv",
        "rtl/soc/clint.sv", "rtl/asic/sta_top.sv"]
-VARIANTS = {"base": [], "r1": ["OPT_FWD_ID"], "r1_r2": ["OPT_FWD_ID", "OPT_NARROW_FLUSH"]}
+VARIANTS = {"base": [], "r1": ["OPT_FWD_ID"], "r1_r2": ["OPT_FWD_ID", "OPT_NARROW_FLUSH"],
+            "r1_r2_r3": ["OPT_FWD_ID", "OPT_NARROW_FLUSH", "OPT_FAST_LOAD"]}
 SETS = {"c0": ["sdc/c0_clocks.sdc"],
         "c1": ["sdc/c0_clocks.sdc", "sdc/c1_io.sdc"],
         "c2": ["sdc/c0_clocks.sdc", "sdc/c1_io.sdc", "sdc/c2_exceptions.sdc"]}

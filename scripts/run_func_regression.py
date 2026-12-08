@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run_func_regression.py - functional sign-off for the timing fixes.
 
-The timing fixes (R1 OPT_FWD_ID, R2 OPT_NARROW_FLUSH) must not change what the
+The timing fixes (R1 OPT_FWD_ID, R2 OPT_NARROW_FLUSH, R3 OPT_FAST_LOAD) must not change what the
 core does. Every RTL variant boots the same firmware images (13 self-tests,
 timer interrupts, UART driver) on soc_top, and the script checks that
   * every run passes (pass code + UART transcript == tests/expected_uart.txt)
@@ -52,13 +52,15 @@ VARIANTS = {                       # name -> defines
     "base":  [],
     "r1":    ["OPT_FWD_ID"],
     "r1_r2": ["OPT_FWD_ID", "OPT_NARROW_FLUSH"],
+    "r1_r2_r3": ["OPT_FWD_ID", "OPT_NARROW_FLUSH", "OPT_FAST_LOAD"],
 }
-FINAL = "r1_r2"
+FINAL = "r1_r2_r3"
 
 # Mutants run on the final variant. The first two break the timing fixes.
 RTL_MUTANTS = {
     "BUG_FWDID_OLD_STAGE": "R1: ID compares against EX/MEM + MEM/WB (today's stages) instead of ID/EX + EX/MEM",
     "BUG_FLUSH_VALID_ONLY": "R2: redirect clears only ID/EX.valid, leaving ctrl (reg_write, mem_write) live",
+    "BUG_FASTLOAD_LANE": "R3: byte loads read lane 3-offset instead of lane offset",
     "BUG_MEPC_NEXT":     "exception saves mepc = PC+4 instead of the faulting PC",
     "BUG_MRET_NO_MIE":   "MRET does not restore mstatus.MIE from MPIE",
     "BUG_CSRRC_SET":     "CSRRC/CSRRCI set bits instead of clearing them",

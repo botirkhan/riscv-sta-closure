@@ -21,7 +21,8 @@ STEPS = [("base", "c0", "C0 clocks only"),
          ("base", "c1", "C1 + I/O budgets"),
          ("base", "c2", "C2 + exceptions"),
          ("r1", "c2", "R1 fwd select in ID"),
-         ("r1_r2", "c2", "R1+R2 narrow flush")]
+         ("r1_r2", "c2", "R1+R2 narrow flush"),
+         ("r1_r2_r3", "c2", "R1+R2+R3 fast load")]
 CORNERS = ["ss", "tt", "ff"]
 COLS = ["variant", "set", "corner", "period_ns", "setup_wns", "setup_tns", "setup_viol_endpoints",
         "hold_wns", "hold_tns", "hold_viol_endpoints", "unconstrained_endpoints", "clock_skew",

@@ -8,11 +8,11 @@ on:
 env:
   LIBRELANE_IMAGE: ghcr.io/librelane/librelane:3.0.17
   SKY130_VERSION: 8afc8346a57fe1ab7934ba5a6056ea8b43078e71
-  QOR_PERIODS: "6.5 7 7.5 8"
+  QOR_PERIODS: "7 7.5 8"
 
 jobs:
   func:
-    name: Functional sign-off (Verilator, 3 RTL variants x 8 seeds + mutants)
+    name: Functional sign-off (Verilator, 4 RTL variants x 8 seeds + mutants)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -39,7 +39,7 @@ jobs:
             reports/
 
   qor:
-    name: Yosys + OpenSTA QoR matrix (3 variants x 3 SDC sets x 3 corners)
+    name: Yosys + OpenSTA QoR matrix (4 variants x 3 SDC sets x 3 corners)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

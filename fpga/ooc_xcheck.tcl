@@ -11,6 +11,7 @@ file mkdir $out
 set defs {}
 if {$variant eq "r1"}    { set defs {OPT_FWD_ID} }
 if {$variant eq "r1_r2"} { set defs {OPT_FWD_ID OPT_NARROW_FLUSH} }
+if {$variant eq "r1_r2_r3"} { set defs {OPT_FWD_ID OPT_NARROW_FLUSH OPT_FAST_LOAD} }
 foreach f {rtl/core/riscv_pkg.sv rtl/core/alu.sv rtl/core/branch_unit.sv rtl/core/control_unit.sv
            rtl/core/forwarding_unit.sv rtl/core/hazard_unit.sv rtl/core/imm_gen.sv
            rtl/core/pipe_reg.sv rtl/core/regfile.sv rtl/core/csr_unit.sv rtl/core/riscv_core.sv

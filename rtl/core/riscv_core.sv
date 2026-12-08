@@ -22,10 +22,16 @@
 //                      redirect).
 //   OPT_NARROW_FLUSH - R2: a redirect clears only valid + ctrl of ID/EX and
 //                      valid of IF/ID instead of every payload bit.
+//   OPT_FAST_LOAD    - R3: load alignment picks the byte / halfword lane with
+//                      a 4:1 / 2:1 mux and takes the sign bit straight from
+//                      that lane, instead of a 32-bit shift followed by sign
+//                      extension; the MEM/WB writeback mux is folded in. This
+//                      is the read-data return path from the data memory.
 //
 // Mutants (regression only):
 //   BUG_FWDID_OLD_STAGE  - R1 compares against the wrong pipeline stages
 //   BUG_FLUSH_VALID_ONLY - R2 leaves ID/EX ctrl live in a flushed bubble
+//   BUG_FASTLOAD_LANE    - R3 picks byte lane 3-offset instead of offset
 //   BUG_IRQ_NO_SQUASH - the instruction interrupted in EX still commits, so
 //                       it runs twice once MRET returns to mepc
 //   BUG_SB_LANE       - SB always writes byte lane 0
@@ -384,6 +390,55 @@ module riscv_core
     endcase
   end
 
+`ifdef OPT_FAST_LOAD
+  // R3: lane select first, sign from the selected lane, one AND-OR level for
+  // the final value (load or ALU result).
+  logic [7:0]  ld_byte;
+  logic [15:0] ld_half;
+  logic        ld_bsign, ld_hsign, is_lb, is_lh, is_lbu, is_lhu, is_lw, is_alu;
+  logic [1:0]  lane;
+
+`ifdef BUG_FASTLOAD_LANE
+  assign lane = 2'd3 - mem_off;                            // mutant
+`else
+  assign lane = mem_off;
+`endif
+
+  always_comb begin
+    unique case (lane)
+      2'd0: ld_byte = dmem_rdata[7:0];
+      2'd1: ld_byte = dmem_rdata[15:8];
+      2'd2: ld_byte = dmem_rdata[23:16];
+      default: ld_byte = dmem_rdata[31:24];
+    endcase
+    ld_half  = mem_off[1] ? dmem_rdata[31:16] : dmem_rdata[15:0];
+    ld_bsign = ld_byte[7];
+    ld_hsign = ld_half[15];
+  end
+
+  // decoded from registered EX/MEM fields: these settle early in the cycle
+  assign is_alu = !ex_mem_q.ctrl.mem_to_reg;
+  assign is_lb  = ex_mem_q.ctrl.mem_to_reg && ex_mem_q.funct3 == 3'b000;
+  assign is_lh  = ex_mem_q.ctrl.mem_to_reg && ex_mem_q.funct3 == 3'b001;
+  assign is_lbu = ex_mem_q.ctrl.mem_to_reg && ex_mem_q.funct3 == 3'b100;
+  assign is_lhu = ex_mem_q.ctrl.mem_to_reg && ex_mem_q.funct3 == 3'b101;
+  assign is_lw  = ex_mem_q.ctrl.mem_to_reg && !(is_lb || is_lh || is_lbu || is_lhu);
+
+  logic [31:0] wb_value;
+  always_comb begin
+    wb_value = ({32{is_alu}} & ex_mem_q.result)
+             | ({32{is_lw}}  & dmem_rdata);
+    wb_value[7:0]   = wb_value[7:0]   | ({8{is_lb | is_lbu}}  & ld_byte)
+                                      | ({8{is_lh | is_lhu}}  & ld_half[7:0]);
+    wb_value[15:8]  = wb_value[15:8]  | ({8{is_lb}}           & {8{ld_bsign}})
+                                      | ({8{is_lh | is_lhu}}  & ld_half[15:8]);
+    wb_value[31:16] = wb_value[31:16] | ({16{is_lb}}          & {16{ld_bsign}})
+                                      | ({16{is_lh}}          & {16{ld_hsign}});
+  end
+
+  assign load_shifted = '0;   // unused in this configuration
+  assign load_data    = wb_value;
+`else
   assign load_shifted = dmem_rdata >> {mem_off, 3'b000};
 
   always_comb begin
@@ -396,11 +451,17 @@ module riscv_core
     endcase
   end
 
+`endif
+
   always_comb begin
     mem_wb_d         = '0;
     mem_wb_d.valid   = ex_mem_q.valid;
     mem_wb_d.ctrl    = ex_mem_q.ctrl;
+`ifdef OPT_FAST_LOAD
+    mem_wb_d.wb_data = load_data;               // R3: already merged
+`else
     mem_wb_d.wb_data = ex_mem_q.ctrl.mem_to_reg ? load_data : ex_mem_q.result;
+`endif
     mem_wb_d.rd      = ex_mem_q.rd;
     mem_wb_d.pc      = ex_mem_q.pc;
     mem_wb_d.instr   = ex_mem_q.instr;

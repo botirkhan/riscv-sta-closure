@@ -1,5 +1,5 @@
 {
-  "variant": "r1_r2",
+  "variant": "r1_r2_r3",
   "set": "c2",
   "period_ns": 7,
   "corners": ["ss", "tt", "ff"],

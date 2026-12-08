@@ -19,7 +19,7 @@ VIVADO = Path(os.environ.get("VIVADO_BIN", r"C:\AMDDesignTools\2026.1\Vivado\bin
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--period", type=float, default=10.0)
-    ap.add_argument("--variants", default="base,r1,r1_r2")
+    ap.add_argument("--variants", default="base,r1,r1_r2,r1_r2_r3")
     a = ap.parse_args()
     rows = []
     for v in a.variants.split(","):
