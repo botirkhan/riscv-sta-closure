@@ -11,7 +11,10 @@
 # ABC's own buffers are kept: with no placement yet, repair_design cannot
 # rebuild a whole tree well (a first version that called remove_buffers left
 # one flop driving 1,024 pins). With no placement there is no wire RC either:
-# cell delay and pin load only.
+# cell delay and pin load only, so max fanout (which needs placement to split
+# a net sensibly) is reported but not fully fixed here. Ports get a buffer
+# each, and repair runs against the slow (ss) liberty so the limits hold at
+# the worst corner.
 #
 #   RP_TLEF RP_LEF RP_LIB RP_NETLIST RP_OUT RP_SDC RP_PERIOD RP_DONT_USE
 # =============================================================================
@@ -28,6 +31,7 @@ puts "### before"
 report_check_types -max_slew -max_capacitance -max_fanout
 report_worst_slack -max -digits 3
 
+buffer_ports -inputs -outputs
 repair_design -verbose
 repair_tie_fanout sky130_fd_sc_hd__conb_1/LO
 repair_tie_fanout sky130_fd_sc_hd__conb_1/HI

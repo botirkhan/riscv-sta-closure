@@ -249,7 +249,7 @@ def main():
         for v in a.variants.split(","):
             sd = out / f"{v}_p{period:g}"
             net, area = synth(v, period, libdir / CORNERS["tt"], sd)
-            net, rep = repair(net, libdir / CORNERS["tt"], a.pdk_root, period, sd)
+            net, rep = repair(net, libdir / CORNERS["ss"], a.pdk_root, period, sd)
             area.update(rep)
             print(f"synth+repair {v} @ {period:g} ns: {area}")
             for s in a.sets.split(","):

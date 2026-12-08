@@ -5,12 +5,16 @@
 # the address leaves on one clock edge and the read data must be back and
 # registered by the next one. The cycle is split into a budget:
 #
-#   0 ............ 0.25P ............... 0.60P ................. P
+#   0 ............ 0.35P ............... 0.70P ................. P
 #   | core: clk->q  |  wires + memory     | core: rdata -> flop  |
 #   |  -> addr pin  |  access time        |  (load align, IF/ID) |
 #
-#   set_output_delay 0.75P on *_addr   (addr must leave by 0.25P)
-#   set_input_delay  0.60P on *_rdata  (rdata arrives at 0.60P)
+#   set_output_delay 0.65P on *_addr   (addr must leave by 0.35P)
+#   set_input_delay  0.70P on *_rdata  (rdata arrives at 0.70P)
+#
+# At the 7 ns sign-off clock that leaves the memory 2.45 ns of access time,
+# in line with a small single-port SRAM macro, and the core 2.45 ns to get
+# the address out (pc flop -> pin) and 2.1 ns to register the read data.
 #
 # The data-memory write port is synchronous, clocked by mem_clk at the memory:
 # its we/be/wdata need a setup of 0.15P there.
@@ -38,8 +42,8 @@ set_driving_cell -lib_cell sky130_fd_sc_hd__buf_2 -pin X $data_inputs
 set_load 0.033442 [all_outputs]
 
 # ---- memory read budget ----------------------------------------------------
-set_output_delay [expr {0.75 * $P}] -clock clk [get_ports {imem_addr[*] dmem_addr[*]}]
-set_input_delay  [expr {0.60 * $P}] -clock clk [get_ports {imem_rdata[*] dmem_rdata[*]}]
+set_output_delay [expr {0.65 * $P}] -clock clk [get_ports {imem_addr[*] dmem_addr[*]}]
+set_input_delay  [expr {0.70 * $P}] -clock clk [get_ports {imem_rdata[*] dmem_rdata[*]}]
 
 # ---- memory write port (synchronous, clocked by mem_clk) -------------------
 set_output_delay [expr {0.15 * $P}] -clock mem_clk \

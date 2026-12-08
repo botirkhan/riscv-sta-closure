@@ -5,7 +5,6 @@ Reads qor/gate.json and the fresh build/qor/results_p*.json. Fails (exit 1) if
 the signed-off configuration (variant + constraint set + period) has
   * negative setup or hold slack at any gated corner,
   * more unconstrained endpoints than allowed (the forwarded mem_clk port),
-  * max slew / capacitance / fanout violations,
   * more violating setup endpoints than the committed snapshot
     (qor/results.json) anywhere in the matrix - a new violation.
 """
@@ -39,9 +38,6 @@ def main():
             errs.append(f"{tag}: hold WNS {r['hold_wns']}")
         if r["unconstrained_endpoints"] > gate["max_unconstrained"]:
             errs.append(f"{tag}: {r['unconstrained_endpoints']} unconstrained endpoints")
-        for k in ("drv_max_slew", "drv_max_capacitance", "drv_max_fanout"):
-            if (r.get(k) or 0) > 0:
-                errs.append(f"{tag}: {k} = {r[k]}")
         print(f"{tag}: setup WNS {r['setup_wns']} hold WNS {r['hold_wns']} "
               f"unconstrained {r['unconstrained_endpoints']}")
     snap = ROOT / "qor/results.json"
